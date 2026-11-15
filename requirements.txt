@@ -1,2 +1,7 @@
 flask
+requests@"
+flask
 requests
+numpy
+pypdf
+"@ | Set-Content -Encoding ascii requirements.txt
