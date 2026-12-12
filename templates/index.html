@@ -438,7 +438,7 @@ textarea::-webkit-scrollbar{display:none}
 
 <div class="modal" id="confirmModal">
   <div class="sheet narrow">
-    <div class="sheet-head"><b>Delete conversation</b></div>
+    <div class="sheet-head"><b id="confirmHeading">Delete conversation</b></div>
     <p id="confirmText" class="hint" style="font-size:14.5px;color:var(--text)"></p>
     <div class="confirm-actions">
       <button class="ghost" id="confirmCancel" type="button">Cancel</button>
@@ -604,10 +604,14 @@ document.addEventListener('keydown', e => {
   }
   if(e.key === 'Escape'){
     if($('#confirmModal').classList.contains('open')){ settleConfirm(false); return; }
+    if($('#notesModal').classList.contains('open')){ closeModal('notesModal'); return; }
+    if($('#settingsModal').classList.contains('open')){ closeModal('settingsModal'); return; }
+    if($('#detailsModal').classList.contains('open')){ closeModal('detailsModal'); return; }
+    if($('#ctxmenu').classList.contains('open')){ closeMenu(); return; }
+    if(document.activeElement === searchBox && searchBox.value){
+      searchBox.value = ''; $('#clearSearch').classList.remove('show'); loadChats(); return;
+    }
     if(tag === 'input' || tag === 'textarea') return;
-    closeMenu();
-    closeModal('notesModal'); closeModal('settingsModal'); closeModal('detailsModal');
-    if(searchBox.value){ searchBox.value = ''; $('#clearSearch').classList.remove('show'); loadChats(); return; }
     if(window.innerWidth <= 800) setSidebar(false);
   }
 });
@@ -696,7 +700,7 @@ async function patchChat(id, body){
   return api('/chats/'+id, {method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
 }
 async function deleteChat(c){
-  const ok = await askConfirm('Delete “‘ + c.title + ’”? This permanently removes the conversation.', 'Delete');
+  const ok = await askConfirm('Delete "' + c.title + '"? This permanently removes the conversation.', 'Delete', 'Delete conversation');
   if(!ok) return;
   try{ await api('/chats/'+c.id, {method:'DELETE'}); }
   catch(e){ toast('Delete failed: '+e.message); return; }
@@ -803,7 +807,8 @@ $('#closeDetails').onclick = () => closeModal('detailsModal');
 $('#detailsModal').onclick = e => { if(e.target.id === 'detailsModal') closeModal('detailsModal'); };
 
 let confirmResolve = null;
-function askConfirm(message, okLabel){
+function askConfirm(message, okLabel, heading){
+  $('#confirmHeading').textContent = heading || 'Please confirm';
   $('#confirmText').textContent = message;
   $('#confirmOk').textContent = okLabel || 'Delete';
   openModal('confirmModal');
@@ -830,7 +835,7 @@ async function loadDocs(){
       const n = document.createElement('span'); n.className = 'dname'; n.textContent = d.name; n.title = d.name;
       const x = document.createElement('button'); x.className = 'del'; x.type = 'button'; x.textContent = 'Remove'; x.title = 'Remove';
       x.onclick = async () => {
-        const ok = await askConfirm('Remove “' + d.name + '” from My Notes?', 'Remove');
+        const ok = await askConfirm('Remove "' + d.name + '" from My Notes?', 'Remove', 'Remove note');
         if(!ok) return;
         try{ await api('/docs/' + d.id, {method:'DELETE'}); }catch(e){ toast(e.message); }
         loadDocs();
@@ -882,7 +887,7 @@ try{ voiceLang = localStorage.getItem('wanda-voice') || 'en-IN'; }catch(e){}
 $('#voiceLang').value = voiceLang;
 $('#voiceLang').onchange = e => { voiceLang = e.target.value; try{ localStorage.setItem('wanda-voice', voiceLang); }catch(_){} };
 $('#clearChats').onclick = async () => {
-  const ok = await askConfirm('Delete every conversation? This cannot be undone.', 'Delete all');
+  const ok = await askConfirm('Delete every conversation? This cannot be undone.', 'Delete all', 'Delete all conversations');
   if(!ok) return;
   const data = await api('/chats?archived=0').catch(()=>({chats:[]}));
   const archived = await api('/chats?archived=1').catch(()=>({chats:[]}));
@@ -999,6 +1004,7 @@ async function streamReply(bubble, payload){
     if(!started){ stopWords(); bubble.classList.remove('casting'); bubble.textContent = '(no answer)'; }
   }catch(err){
     stopWords(); bubble.classList.remove('casting');
+    bubble.dataset.raw = '';
     bubble.textContent = 'Something went wrong: ' + err.message;
   }
 }

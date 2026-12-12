@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wanda AI - Security</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;padding:24px 16px;color:#f8eceb;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+  background:radial-gradient(ellipse 125% 108% at 50% 42%,#9a0f2a 0%,#5e0a1b 36%,#3a0712 68%,#2a0410 100%)}
+.wrap{width:min(560px,100%);margin:0 auto;display:flex;flex-direction:column;gap:18px}
+a.back{color:#ff7a8e;text-decoration:none;font-size:14px}
+a.back:hover{text-decoration:underline}
+h1{font-family:"Playfair Display",Georgia,serif;font-weight:600;font-size:30px}
+.card{background:rgba(26,4,11,.88);backdrop-filter:blur(14px);border:1px solid rgba(255,70,100,.3);border-radius:18px;
+  padding:22px;display:flex;flex-direction:column;gap:14px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h2{font-size:18px}
+.badge{padding:3px 12px;border-radius:12px;font-size:13px;font-weight:600;border:1px solid rgba(255,70,100,.4)}
+.badge.on{background:rgba(60,200,120,.18);border-color:rgba(60,200,120,.6);color:#8be3b0}
+.muted{color:#c3a3ab;font-size:13.5px;line-height:1.55}
+input{background:rgba(110,16,36,.3);border:1px solid rgba(255,70,100,.3);border-radius:12px;color:#f8eceb;
+  padding:12px 14px;font:inherit;font-size:15px;outline:0;width:100%}
+input:focus{border-color:#ff3b5c}
+button{background:linear-gradient(135deg,#e0143c,#ff3b5c);color:#fff;border:0;border-radius:12px;padding:12px 16px;
+  font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+button.ghost{background:none;border:1px solid rgba(255,90,110,.6);color:#ff8a9b}
+.qr{background:#fff;border-radius:14px;padding:12px;width:220px;height:220px;margin:0 auto}
+.qr img{width:100%;height:100%;display:block}
+.key{font-family:Consolas,monospace;font-size:14px;letter-spacing:1px;word-break:break-all;background:rgba(0,0,0,.3);
+  padding:10px;border-radius:10px;text-align:center}
+.codes{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.codes li{font-family:Consolas,monospace;background:rgba(0,0,0,.3);border-radius:8px;padding:8px;text-align:center;font-size:14px}
+.err{color:#ff8a9b;font-size:13.5px;min-height:18px}
+.hide{display:none !important}
+.stack{display:flex;flex-direction:column;gap:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="/">« Back to Wanda</a>
+  <h1>Security</h1>
+
+  <div class="card">
+    <div class="row"><h2>Two-factor authentication</h2><span class="badge" id="badge">Off</span></div>
+    <div class="muted">Adds a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, Authy) to your sign-in.</div>
+
+    <!-- OFF: start -->
+    <div class="stack" id="offBox">
+      <button id="startBtn">Set up authenticator</button>
+    </div>
+
+    <!-- OFF: scanning -->
+    <div class="stack hide" id="setupBox">
+      <div class="muted">1. Scan this QR code with your authenticator app.</div>
+      <div class="qr"><img id="qr" alt="QR code for your authenticator app"></div>
+      <div class="muted">Can't scan? Type this key into the app instead:</div>
+      <div class="key" id="secret"></div>
+      <div class="muted">2. Enter the 6-digit code it shows to turn 2FA on.</div>
+      <input id="code" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code">
+      <button id="enableBtn">Turn on 2FA</button>
+    </div>
+
+    <!-- recovery codes (shown once) -->
+    <div class="stack hide" id="codesBox">
+      <div class="muted"><b>Save these recovery codes now.</b> Each works once if you lose your phone. They are shown only this one time.</div>
+      <ul class="codes" id="codes"></ul>
+      <div class="row"><button class="ghost" id="copyBtn" type="button">Copy codes</button><button id="doneBtn" type="button">I saved them</button></div>
+    </div>
+
+    <!-- ON -->
+    <div class="stack hide" id="onBox">
+      <div class="muted" id="left"></div>
+      <div class="muted">To turn 2FA off, confirm with your password and a current code (or a recovery code).</div>
+      <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+      <input id="offCode" placeholder="6-digit code or recovery code" autocomplete="one-time-code">
+      <button class="ghost" id="disableBtn">Turn off 2FA</button>
+    </div>
+
+    <div class="err" id="err"></div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const ids = ['offBox','setupBox','codesBox','onBox'];
+function only(id){ ids.forEach(i => $('#'+i).classList.toggle('hide', i !== id)); }
+async function api(path, body){
+  const r = await fetch('/api'+path, body === undefined ? {} :
+    {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  if(r.status === 401 && path !== '/2fa/disable'){ location.href = '/login'; throw new Error('Please sign in'); }
+  const data = await r.json().catch(() => ({}));
+  if(!r.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+async function refresh(){
+  $('#err').textContent = '';
+  const s = await api('/2fa/status');
+  $('#badge').textContent = s.enabled ? 'On' : 'Off';
+  $('#badge').classList.toggle('on', s.enabled);
+  if(s.enabled){ $('#left').textContent = 'Recovery codes left: ' + s.recovery_left; only('onBox'); }
+  else only('offBox');
+}
+async function guard(btn, fn){
+  btn.disabled = true; $('#err').textContent = '';
+  try{ await fn(); }catch(e){ $('#err').textContent = e.message; }
+  btn.disabled = false;
+}
+$('#startBtn').onclick = e => guard(e.target, async () => {
+  const d = await api('/2fa/setup', {});
+  $('#qr').src = d.qr; $('#secret').textContent = d.secret.match(/.{1,4}/g).join(' ');
+  $('#code').value = ''; only('setupBox'); $('#code').focus();
+});
+$('#enableBtn').onclick = e => guard(e.target, async () => {
+  const d = await api('/2fa/enable', {code: $('#code').value});
+  const ul = $('#codes'); ul.innerHTML = '';
+  d.codes.forEach(c => { const li = document.createElement('li'); li.textContent = c; ul.appendChild(li); });
+  only('codesBox'); $('#badge').textContent = 'On'; $('#badge').classList.add('on');
+});
+$('#copyBtn').onclick = async () => {
+  const text = [...document.querySelectorAll('#codes li')].map(li => li.textContent).join('\n');
+  try{ await navigator.clipboard.writeText(text); $('#copyBtn').textContent = 'Copied'; }catch(e){ $('#err').textContent = 'Select and copy the codes by hand.'; }
+};
+$('#doneBtn').onclick = () => { $('#codes').innerHTML = ''; refresh(); };
+$('#disableBtn').onclick = e => guard(e.target, async () => {
+  await api('/2fa/disable', {password: $('#pw').value, code: $('#offCode').value});
+  $('#pw').value = ''; $('#offCode').value = ''; await refresh();
+});
+refresh().catch(e => { $('#err').textContent = e.message; });
+</script>
+</body>
+</html>

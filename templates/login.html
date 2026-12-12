@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wanda AI - Sign in</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;display:grid;place-items:center;padding:20px;color:#f8eceb;
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+  background:radial-gradient(ellipse 125% 108% at 50% 42%,#9a0f2a 0%,#5e0a1b 36%,#3a0712 68%,#2a0410 100%)}
+.card{width:min(400px,100%);background:rgba(26,4,11,.88);backdrop-filter:blur(14px);border:1px solid rgba(255,70,100,.3);
+  border-radius:20px;padding:30px 26px;display:flex;flex-direction:column;gap:16px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+h1{font-family:"Playfair Display",Georgia,serif;font-weight:600;font-size:32px;text-align:center}
+h1 b{color:#ff4d6a} h1 em{color:#ff4d6a;font-style:normal}
+.sub{text-align:center;color:#c3a3ab;font-size:14px;line-height:1.5;margin-top:-6px}
+label{display:flex;flex-direction:column;gap:6px;font-size:14px}
+input{background:rgba(110,16,36,.3);border:1px solid rgba(255,70,100,.3);border-radius:12px;color:#f8eceb;
+  padding:12px 14px;font:inherit;font-size:15px;outline:0;transition:border-color .2s}
+input:focus{border-color:#ff3b5c}
+#code{text-align:center;letter-spacing:4px;font-size:20px}
+button.main{background:linear-gradient(135deg,#e0143c,#ff3b5c);color:#fff;border:0;border-radius:12px;padding:13px;
+  font:inherit;font-size:16px;font-weight:600;cursor:pointer;box-shadow:0 0 16px rgba(224,20,60,.4);transition:transform .15s,opacity .2s}
+button.main:hover{transform:translateY(-1px)} button.main:disabled{opacity:.5;cursor:wait}
+.err{color:#ff8a9b;font-size:13.5px;min-height:18px;text-align:center}
+.switch{background:none;border:0;color:#ff7a8e;cursor:pointer;font:inherit;font-size:14px;text-align:center}
+.hint{font-size:12px;color:#c3a3ab;line-height:1.5}
+.fan{font-size:11px;color:#c3a3ab;text-align:center}
+.hide{display:none}
+</style>
+</head>
+<body>
+<form class="card" id="form" autocomplete="on">
+  <h1>Wanda <b>AI</b> <em>✧</em></h1>
+  <div class="sub" id="sub">Sign in to continue</div>
+
+  <div id="step1" style="display:flex;flex-direction:column;gap:16px">
+    <label>Username <input id="username" name="username" autocomplete="username" required maxlength="30"></label>
+    <label>Password <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="64"></label>
+  </div>
+
+  <div id="step2" class="hide" style="flex-direction:column;gap:16px">
+    <label>Authentication code <input id="code" name="code" inputmode="text" autocomplete="one-time-code" maxlength="20"></label>
+    <div class="hint">Enter the 6-digit code from your authenticator app, or one of your recovery codes.</div>
+  </div>
+
+  <div class="hint" id="hint"></div>
+  <div class="err" id="err"></div>
+  <button class="main" id="submit" type="submit">Sign in</button>
+  <button class="switch" id="switch" type="button" style="display:none"></button>
+  <div class="fan">Fan-inspired project, not affiliated with Marvel or Disney.</div>
+</form>
+
+<script>
+const $ = s => document.querySelector(s);
+let mode = 'login', signupOpen = false, hasUsers = true, step = 1;
+
+function show(el, on){ el.classList.toggle('hide', !on); if(on) el.style.display = 'flex'; else el.style.display = ''; }
+
+function setMode(m){
+  mode = m; step = 1;
+  show($('#step1'), true); show($('#step2'), false);
+  $('#err').textContent = '';
+  $('#submit').textContent = m === 'login' ? 'Sign in' : 'Create account';
+  $('#sub').textContent = m === 'login' ? 'Sign in to continue' : (hasUsers ? 'Create an account' : 'Create the first account');
+  $('#password').autocomplete = m === 'login' ? 'current-password' : 'new-password';
+  $('#hint').textContent = m === 'register'
+    ? 'Password: 10 to 64 characters. ' + (hasUsers ? '' : 'This first account will own the chats and notes already on this Wanda.') : '';
+  const sw = $('#switch');
+  if(signupOpen && hasUsers){
+    sw.style.display = 'block';
+    sw.textContent = m === 'login' ? 'No account? Create one' : 'Have an account? Sign in';
+  }else{ sw.style.display = 'none'; }
+}
+function goStep2(){
+  step = 2;
+  show($('#step1'), false); show($('#step2'), true);
+  $('#sub').textContent = 'Two-factor authentication';
+  $('#submit').textContent = 'Verify';
+  $('#switch').style.display = 'block'; $('#switch').textContent = 'Back to sign in';
+  $('#hint').textContent = ''; $('#err').textContent = '';
+  $('#code').value = ''; $('#code').focus();
+}
+$('#switch').onclick = () => { if(step === 2){ setMode('login'); } else { setMode(mode === 'login' ? 'register' : 'login'); } };
+
+$('#form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = $('#submit'); btn.disabled = true; $('#err').textContent = '';
+  try{
+    let url, body;
+    if(step === 2){ url = '/api/auth/login/2fa'; body = {code: $('#code').value}; }
+    else { url = '/api/auth/' + mode; body = {username: $('#username').value, password: $('#password').value}; }
+    const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    const data = await r.json().catch(() => ({}));
+    if(!r.ok) throw new Error(data.error || 'Something went wrong');
+    if(data.need_2fa){ goStep2(); }
+    else { location.href = '/'; }
+  }catch(err){ $('#err').textContent = err.message; }
+  btn.disabled = false;
+});
+
+(async () => {
+  try{
+    const s = await (await fetch('/api/auth/status')).json();
+    if(s.signed_in){ location.href = '/'; return; }
+    signupOpen = s.signup_open; hasUsers = s.has_users;
+    setMode(!hasUsers ? 'register' : 'login');
+  }catch(e){ $('#err').textContent = 'Cannot reach the server.'; }
+})();
+</script>
+</body>
+</html>

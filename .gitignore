@@ -1,11 +1,11 @@
-@"
 venv/
 __pycache__/
 *.pyc
 wanda.db
 .env
+.secret_key
 .vscode/
 static/silhouettes/
 static/crown.png
 make_transparent.py
-"@ | Set-Content -Encoding ascii .gitignore
+.wanda_secret
